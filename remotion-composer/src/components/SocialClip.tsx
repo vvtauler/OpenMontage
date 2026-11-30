@@ -49,6 +49,7 @@ export interface SocialClipBackgroundCut {
 }
 
 export interface SocialClipProps {
+  [key: string]: unknown;
   /** Absolute filesystem path (or staticFile-relative path) to the source master video. */
   videoSrc: string;
   /** In-point in the source video, in seconds. */

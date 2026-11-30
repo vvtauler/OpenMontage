@@ -3,11 +3,11 @@ import {
   OffthreadVideo,
   Sequence,
   interpolate,
-  staticFile,
   useCurrentFrame,
   useVideoConfig,
 } from "remotion";
-import { CaptionOverlay, WordCaption } from "./components/CaptionOverlay";
+import { CaptionOverlay, CaptionProps, WordCaption } from "./components/CaptionOverlay";
+import { resolveAsset } from "./lib/resolveAsset";
 import { TextCard } from "./components/TextCard";
 import { StatCard } from "./components/StatCard";
 import { CalloutBox } from "./components/CalloutBox";
@@ -302,10 +302,10 @@ const OverlayContent: React.FC<{ overlay: TalkingHeadOverlay }> = ({
   if (overlay.type === "hero_title" && overlay.text) {
     return <HeroTitle title={overlay.text} subtitle={overlay.subtitle} />;
   }
-  if (overlay.type === "section_title" && overlay.text) {
+  if (overlay.type === "section_title" && (overlay.text || overlay.subtitle)) {
     return (
       <SectionTitle
-        title={overlay.text}
+        title={overlay.text ?? ""}
         subtitle={overlay.subtitle}
         accentColor={overlay.accentColor}
         position="top-left"
@@ -395,6 +395,12 @@ export interface TalkingHeadProps {
   captionPosition?: "top" | "bottom";
   /** Extra vertical nudge for captions, passed straight to CaptionOverlay. */
   captionVerticalOffsetPx?: number;
+  captionColor?: string;
+  captionBackgroundColor?: string;
+  captionFontFamily?: string;
+  // Pass "" for CJK captions (no inter-word spacing); defaults to " ".
+  captionWordSeparator?: string;
+  captionProps?: CaptionProps; // extra CaptionOverlay props, applied last
 }
 
 /**
@@ -431,22 +437,19 @@ export const TalkingHead: React.FC<TalkingHeadProps> = ({
   highlightColor = "#22D3EE",
   captionPosition = "bottom",
   captionVerticalOffsetPx,
+  captionColor = "#FFFFFF",
+  captionBackgroundColor = "rgba(0, 0, 0, 0.65)",
+  captionFontFamily,
+  captionWordSeparator,
+  captionProps,
 }) => {
   const { fps } = useVideoConfig();
-
-  // Local public-relative paths (e.g. "bmbtv-clinic-ataque-51/clip-03.mp4")
-  // must go through staticFile() to resolve under the served public dir.
-  // Remote URLs pass through unchanged. OffthreadVideo rejects file:// URIs,
-  // so plain absolute paths are intentionally NOT supported here.
-  const resolvedVideoSrc = /^(https?:|data:)/.test(videoSrc)
-    ? videoSrc
-    : staticFile(videoSrc);
 
   return (
     <AbsoluteFill style={{ backgroundColor: "#000" }}>
       {/* Layer 1: Video background */}
       <OffthreadVideo
-        src={resolvedVideoSrc}
+        src={resolveAsset(videoSrc)}
         style={{ width: "100%", height: "100%", objectFit: "cover" }}
       />
 
@@ -473,10 +476,13 @@ export const TalkingHead: React.FC<TalkingHeadProps> = ({
         wordsPerPage={wordsPerPage}
         fontSize={fontSize}
         highlightColor={highlightColor}
-        backgroundColor="rgba(0, 0, 0, 0.65)"
-        color="#FFFFFF"
         position={captionPosition}
         verticalOffsetPx={captionVerticalOffsetPx}
+        backgroundColor={captionBackgroundColor}
+        color={captionColor}
+        {...(captionFontFamily ? { fontFamily: captionFontFamily } : {})}
+        {...(captionWordSeparator !== undefined ? { wordSeparator: captionWordSeparator } : {})}
+        {...captionProps}
       />
     </AbsoluteFill>
   );
