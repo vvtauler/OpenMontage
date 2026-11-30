@@ -1,0 +1,22 @@
+# PROGRESO — OpenMontage (fork vvtauler)
+
+## Objetivo actual
+Sincronizar el fork con upstream (`calesthio/OpenMontage`) y actualizar componentes.
+
+## Hecho (2026-11-30)
+- Rama `sync-upstream`: commit con los cambios locales que había + merge de `origin/main` (315 commits). Conflictos resueltos combinando ambos lados:
+  - `CaptionOverlay.tsx`: se mantiene `position`/`verticalOffsetPx` (local) + `wordSeparator`/`direction`/`bottomOffset`/estilos (upstream). Con `position="top"` se usa paddingTop 460; con "bottom", `bottomOffset`.
+  - `TalkingHead.tsx`: props locales (`durationSeconds`, `captionPosition`, `calculateTalkingHeadMetadata`) + props de caption de upstream; vídeo vía `resolveAsset` (upstream).
+  - `fal_elevenlabs_tts.py`: lógica v4 de upstream + modelo/alias `eleven-v4-turbo` local.
+  - Schema `pipeline_manifest`: versión upstream.
+- `remotion-composer`: añadidos `three`, `@remotion/three`, `@react-three/fiber@8`, `@types/three`. Todo Remotion subido a 4.0.548.
+- `tsc` sin errores. Render de prueba OK: Video002, HeroTitle.
+
+## Falta
+- Fusionar `sync-upstream` en `main` y hacer push al fork (pendiente de decisión del usuario).
+- `SocialClip` no renderiza con sus defaultProps: faltan `public/social-clips/01-hook.captions.json` y `source/final-cut.mp4` (no es por el merge).
+- Opcional: HyperFrames 0.8.27 → 0.10.2 (probar en un plano antes); paquetes Python (`google-genai` 3, `huggingface_hub` 2 pueden romper).
+
+## Decisiones
+- No subir React 19 / R3F 9 / TypeScript 7: Remotion 4 va sobre React 18.
+- Versiones `@remotion/*` deben ir siempre iguales.
