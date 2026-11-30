@@ -15,7 +15,8 @@ Sincronizar el fork con upstream (`calesthio/OpenMontage`) y actualizar componen
 
 ## Falta
 - `SocialClip` no renderiza con sus defaultProps: faltan `public/social-clips/01-hook.captions.json` y `source/final-cut.mp4` (no es por el merge).
-- Opcional: HyperFrames 0.8.27 → 0.10.2 (probar en un plano antes); paquetes Python (`google-genai` 3, `huggingface_hub` 2 pueden romper).
+- HyperFrames: los 5 planos del proyecto 004 (worktree Artilugio) pasan a 0.10.2. Check OK en todos; render idéntico a 0.8.27 (SSIM ≥0.992). Avisos nuevos de calidad (texto <28 px, tramos estáticos >3 s, primer fotograma vacío, sin audio) sin corregir.
+- Opcional: paquetes Python (`google-genai` 3, `huggingface_hub` 2 pueden romper).
 
 ## Decisiones
 - No subir React 19 / R3F 9 / TypeScript 7: Remotion 4 va sobre React 18.
