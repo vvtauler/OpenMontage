@@ -69,10 +69,19 @@ class FalElevenLabsTTS(BaseTool):
 
     _MODELS = {
         "eleven-v3": "fal-ai/elevenlabs/tts/eleven-v3",
+        "eleven-v4": "elevenlabs/tts/eleven-v4",
+        "eleven-v4-turbo": "elevenlabs/tts/eleven-v4-turbo",
         "multilingual-v2": "fal-ai/elevenlabs/tts/multilingual-v2",
         "turbo-v2.5": "fal-ai/elevenlabs/tts/turbo-v2.5",
     }
+    # Fields each model's fal.ai schema does not accept (v4 has no speed/style).
+    _UNSUPPORTED_FIELDS = {
+        "eleven-v4": {"speed", "style"},
+        "eleven-v4-turbo": {"speed", "style"},
+    }
     _MODEL_ALIASES = {
+        "eleven_v4": "eleven-v4",
+        "eleven_v4_turbo": "eleven-v4-turbo",
         "eleven_v3": "eleven-v3",
         "eleven_multilingual_v2": "multilingual-v2",
         "multilingual_v2": "multilingual-v2",
@@ -82,6 +91,8 @@ class FalElevenLabsTTS(BaseTool):
     }
     _PRICE_PER_CHARACTER = {
         "eleven-v3": 0.0001,
+        "eleven-v4": 0.00008,
+        "eleven-v4-turbo": 0.00004,
         "multilingual-v2": 0.0001,
         "turbo-v2.5": 0.00005,
     }
@@ -108,7 +119,10 @@ class FalElevenLabsTTS(BaseTool):
             "model_id": {
                 "type": "string",
                 "default": "eleven-v3",
-                "description": "eleven-v3, multilingual-v2, or turbo-v2.5",
+                "description": (
+                    "eleven-v3, eleven-v4, eleven-v4-turbo, multilingual-v2, or turbo-v2.5. "
+                    "eleven-v4 models ignore speed and style."
+                ),
             },
             "stability": {
                 "type": "number",
@@ -273,6 +287,8 @@ class FalElevenLabsTTS(BaseTool):
         for optional in ("language_code", "seed", "style"):
             if inputs.get(optional) is not None:
                 payload[optional] = inputs[optional]
+        for unsupported in self._UNSUPPORTED_FIELDS.get(model_name, ()):
+            payload.pop(unsupported, None)
 
         import requests
 

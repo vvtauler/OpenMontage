@@ -402,6 +402,26 @@ class VideoCompose(BaseTool):
             f".{video_path.stem}.audio-mux-{time.time_ns()}{video_path.suffix}"
         )
         try:
+            # `-af apad -shortest` with a stream-copied (`-c:v copy`) video
+            # track is a known ffmpeg hang: `-shortest` relies on frame-level
+            # progress monitoring that a copied stream doesn't provide, so an
+            # unbounded `apad` on the audio side never receives its stop
+            # signal and ffmpeg blocks forever (confirmed by reproducing the
+            # hang directly, both via this tool and a standalone ffmpeg run).
+            # Probing the video's real duration and hard-capping the output
+            # with `-t` sidesteps the race entirely — `apad` still covers the
+            # case where the mixed audio is a touch shorter than the video.
+            probe = subprocess.run(
+                [
+                    "ffprobe", "-v", "error",
+                    "-show_entries", "format=duration",
+                    "-of", "default=noprint_wrappers=1:nokey=1",
+                    str(video_path),
+                ],
+                capture_output=True, text=True, timeout=30, check=True,
+            )
+            video_duration = float(probe.stdout.strip())
+
             self.run_command([
                 "ffmpeg", "-y",
                 "-i", str(video_path),
@@ -412,10 +432,10 @@ class VideoCompose(BaseTool):
                 "-c:a", "aac",
                 "-b:a", "192k",
                 "-af", "apad",
-                "-shortest",
+                "-t", f"{video_duration:.3f}",
                 "-movflags", "+faststart",
                 str(temp_output),
-            ])
+            ], timeout=120)
             if not temp_output.is_file():
                 return ToolResult(
                     success=False,

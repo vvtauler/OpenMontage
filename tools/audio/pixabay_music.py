@@ -95,6 +95,16 @@ class PixabayMusic(BaseTool):
                 "type": "string",
                 "description": "File path to save the downloaded MP3",
             },
+            "allow_content_id": {
+                "type": "boolean",
+                "default": False,
+                "description": (
+                    "Allow tracks that Pixabay marks as registered with YouTube "
+                    "Content ID (hasYoutubeContentId). Off by default: those tracks "
+                    "trigger copyright claims on upload unless the downloader clears "
+                    "them with a Pixabay license certificate."
+                ),
+            },
         },
     }
 
@@ -102,7 +112,7 @@ class PixabayMusic(BaseTool):
         cpu_cores=1, ram_mb=256, vram_mb=0, disk_mb=50, network_required=True
     )
     retry_policy = RetryPolicy(max_retries=2, retryable_errors=["timeout"])
-    idempotency_key_fields = ["query", "min_duration", "max_duration"]
+    idempotency_key_fields = ["query", "min_duration", "max_duration", "allow_content_id"]
     side_effects = ["writes audio file to output_path", "scrapes Pixabay website"]
     user_visible_verification = [
         "Listen to downloaded track for mood and quality",
@@ -151,7 +161,25 @@ class PixabayMusic(BaseTool):
                     duration_seconds=round(time.time() - start, 2),
                 )
 
-            # Step 2: Filter by duration
+            # Step 2: Drop tracks registered with YouTube Content ID unless
+            # explicitly allowed (they cause copyright claims on upload).
+            # Tracks whose flag is unknown (HTML fallback) are kept.
+            if not inputs.get("allow_content_id", False):
+                cleared = [t for t in tracks if t.get("has_content_id") is not True]
+                if not cleared:
+                    return ToolResult(
+                        success=False,
+                        error=(
+                            f"All {len(tracks)} Pixabay results for '{inputs['query']}' are "
+                            "registered with YouTube Content ID; try another query or "
+                            "set allow_content_id=true"
+                        ),
+                        data={"query": inputs["query"], "results_found": len(tracks)},
+                        duration_seconds=round(time.time() - start, 2),
+                    )
+                tracks = cleared
+
+            # Step 3: Filter by duration
             min_dur = inputs.get("min_duration", 30)
             max_dur = inputs.get("max_duration", 120)
             filtered = [
@@ -164,10 +192,10 @@ class PixabayMusic(BaseTool):
             if not filtered:
                 filtered = tracks
 
-            # Step 3: Pick the first matching track
+            # Step 4: Pick the first matching track
             track = filtered[0]
 
-            # Step 4: Download the audio
+            # Step 5: Download the audio
             output_path = self._download(track, inputs)
 
         except Exception as e:
@@ -188,6 +216,10 @@ class PixabayMusic(BaseTool):
                 "output": str(output_path),
                 "format": "mp3",
                 "license": "Pixabay Content License (free, no attribution required)",
+                "pixabay_id": track.get("pixabay_id"),
+                "page_url": track.get("page_url"),
+                "has_content_id": track.get("has_content_id"),
+                "is_ai_generated": track.get("is_ai_generated"),
                 "results_found": len(tracks),
                 "results_after_filter": len(filtered),
             },
@@ -292,6 +324,9 @@ class PixabayMusic(BaseTool):
                 "rating": item.get("rating"),
                 "download_count": item.get("downloadCount"),
                 "pixabay_id": item.get("id"),
+                "page_url": f"https://pixabay.com{item['href']}" if item.get("href") else None,
+                "has_content_id": item.get("hasYoutubeContentId"),
+                "is_ai_generated": item.get("isAiGenerated"),
             })
 
         return tracks

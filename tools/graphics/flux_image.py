@@ -154,6 +154,7 @@ class FluxImage(BaseTool):
                 "model": model,
                 "prompt": prompt,
                 "output": str(output_path),
+                "remote_url": image_url,
                 "seed": data.get("seed"),
             },
             artifacts=[str(output_path)],

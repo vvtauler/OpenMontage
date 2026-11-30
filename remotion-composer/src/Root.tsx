@@ -1,11 +1,12 @@
 import { Composition, CalculateMetadataFunction } from "remotion";
 import { Explainer, ExplainerProps } from "./Explainer";
+import { video002Fixture } from "./fixtures/video002";
 import {
   CinematicRenderer,
   calculateCinematicMetadata,
 } from "./CinematicRenderer";
 import { signalFromTomorrowWithMusicFixture } from "./cinematic/fixtures";
-import { TalkingHead, TalkingHeadProps } from "./TalkingHead";
+import { TalkingHead, TalkingHeadProps, calculateTalkingHeadMetadata } from "./TalkingHead";
 import {
   TitledVideo,
   calculateTitledVideoMetadata,
@@ -155,6 +156,25 @@ export const Root: React.FC = () => {
         }}
         calculateMetadata={calculateMetadata}
       />
+      {/* Dedicated composition for video 002 — defaultProps are baked into the
+          bundle (src/fixtures/video002.ts) instead of relying on the
+          Studio-only `--props` CLI flag. Rendering "Explainer" with empty
+          defaultProps ({cuts: []}) is what produced the
+          "durationInFrames evaluated to be 1800" render error: the render
+          worker re-runs calculateMetadata against the composition's baked
+          defaultProps, not whatever was loaded into the Studio session at
+          preview time. Select "Video002" (not "Explainer") to render this
+          video from the Studio GUI. */}
+      <Composition
+        id="Video002"
+        component={Explainer}
+        durationInFrames={30 * 60}
+        fps={30}
+        width={1920}
+        height={1080}
+        defaultProps={video002Fixture}
+        calculateMetadata={calculateMetadata}
+      />
       <Composition
         id="CinematicRenderer"
         component={CinematicRenderer}
@@ -194,7 +214,9 @@ export const Root: React.FC = () => {
           wordsPerPage: 4,
           fontSize: 52,
           highlightColor: "#22D3EE",
-        }}
+          durationSeconds: 30,
+        } as TalkingHeadProps}
+        calculateMetadata={calculateTalkingHeadMetadata}
       />
       <Composition
         id="TitledVideo"
@@ -309,12 +331,23 @@ export const Root: React.FC = () => {
         width={1080}
         height={1920}
         defaultProps={{
-          videoSrc: "",
+          videoSrc: "social-clips/source/final-cut.mp4",
           trimStartSeconds: 0,
-          trimEndSeconds: 10,
-          captionsFile: "",
-          watermarkSrc: "",
+          trimEndSeconds: 31.67,
+          captionsFile: "social-clips/01-hook.captions.json",
+          watermarkSrc: "social-clips/source/logo-isotipo-full.png",
           cropMode: "center",
+          videoScale: 0.7,
+          // VFX de fondo del short 1 ("hook") — mismo tramo 0-31.67s que ocupan
+          // los cuts "1a"/"1b"/"intro" en el vídeo largo (video002, ver
+          // props/video002.json), para que el margen alrededor del recorte
+          // central muestre lo mismo que se está narrando en ese momento en
+          // vez de un fondo de marca inerte.
+          backgroundCuts: [
+            { source: "video002/images/1a.png", inSeconds: 0, outSeconds: 12.0, animation: "ken-burns" },
+            { source: "video002/images/1b.png", inSeconds: 12.0, outSeconds: 28.921, animation: "ken-burns" },
+            { source: "video002/video/Artilugio_Intro.mp4", inSeconds: 28.921, outSeconds: 34.42, animation: "ken-burns" },
+          ],
         } as SocialClipProps}
         calculateMetadata={calculateSocialClipMetadata}
       />

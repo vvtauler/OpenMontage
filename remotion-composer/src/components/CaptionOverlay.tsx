@@ -23,6 +23,10 @@ type CaptionOverlayProps = {
   highlightColor?: string;
   backgroundColor?: string;
   fontFamily?: string;
+  /** "bottom" (default, existing behavior) or "top" — anchors the caption block to the top of the frame instead. */
+  position?: "top" | "bottom";
+  /** Extra vertical nudge in px, applied on top of the position anchor. Defaults preserve existing bottom-anchored callers. */
+  verticalOffsetPx?: number;
 };
 
 interface CaptionPage {
@@ -52,7 +56,8 @@ const PageRenderer: React.FC<{
   highlightColor: string;
   backgroundColor: string;
   fontFamily: string;
-}> = ({ page, fontSize, color, highlightColor, backgroundColor, fontFamily }) => {
+  position: "top" | "bottom";
+}> = ({ page, fontSize, color, highlightColor, backgroundColor, fontFamily, position }) => {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
 
@@ -67,11 +72,11 @@ const PageRenderer: React.FC<{
 
   return (
     <AbsoluteFill
-      style={{
-        justifyContent: "flex-end",
-        alignItems: "center",
-        paddingBottom: 80,
-      }}
+      style={
+        position === "top"
+          ? { justifyContent: "flex-start", alignItems: "center", paddingTop: 460 }
+          : { justifyContent: "flex-end", alignItems: "center", paddingBottom: 80 }
+      }
     >
       <div
         style={{
@@ -125,6 +130,8 @@ export const CaptionOverlay: React.FC<CaptionOverlayProps> = ({
   highlightColor = "#22D3EE",
   backgroundColor = "rgba(15, 23, 42, 0.75)",
   fontFamily = "Space Grotesk, Inter, system-ui, sans-serif",
+  position = "bottom",
+  verticalOffsetPx = position === "bottom" ? -257 : 0,
 }) => {
   const { fps } = useVideoConfig();
   const pages = buildPages(words, wordsPerPage);
@@ -140,7 +147,13 @@ export const CaptionOverlay: React.FC<CaptionOverlayProps> = ({
         );
 
         return (
-          <Sequence key={i} from={fromFrame} durationInFrames={duration}>
+          <Sequence
+            key={i}
+            from={fromFrame}
+            durationInFrames={duration}
+            style={{
+              translate: `0px ${verticalOffsetPx}px`
+            }}>
             <PageRenderer
               page={page}
               fontSize={fontSize}
@@ -148,6 +161,7 @@ export const CaptionOverlay: React.FC<CaptionOverlayProps> = ({
               highlightColor={highlightColor}
               backgroundColor={backgroundColor}
               fontFamily={fontFamily}
+              position={position}
             />
           </Sequence>
         );

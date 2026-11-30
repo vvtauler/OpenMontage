@@ -40,19 +40,22 @@ class KlingVideo(BaseTool):
         "Set FAL_KEY to your fal.ai API key.\n"
         "  Get one at https://fal.ai/dashboard/keys"
     )
-    agent_skills = ["ai-video-gen"]
+    agent_skills = ["ai-video-gen", "kling-official"]
 
-    capabilities = ["text_to_video", "image_to_video"]
+    capabilities = ["text_to_video", "image_to_video", "reference_to_video"]
     supports = {
         "text_to_video": True,
         "image_to_video": True,
+        "reference_to_video": True,
         "native_audio": True,
         "cinematic_quality": True,
+        "max_reference_inputs": 7,
     }
     best_for = [
         "cinematic B-roll with highest visual fidelity",
         "fluid motion and camera direction",
         "professional video clips",
+        "model_variant='o1': consistent characters/objects across shots via tracked elements (@Element1, @Element2...)",
     ]
     not_good_for = ["budget-constrained projects", "offline generation", "quick iteration"]
     fallback_tools = ["minimax_video", "veo_video", "wan_video"]
@@ -64,19 +67,20 @@ class KlingVideo(BaseTool):
             "prompt": {"type": "string"},
             "operation": {
                 "type": "string",
-                "enum": ["text_to_video", "image_to_video"],
+                "enum": ["text_to_video", "image_to_video", "reference_to_video"],
                 "default": "text_to_video",
             },
             "model_variant": {
                 "type": "string",
-                "enum": ["v3/standard", "v2.1/master", "v2.1/pro", "v2.1/standard"],
+                "enum": ["v3/standard", "v2.1/master", "v2.1/pro", "v2.1/standard", "o1"],
                 "default": "v3/standard",
+                "description": "'o1' is Kling's Omni reference model, required for operation='reference_to_video'.",
             },
             "duration": {
                 "type": "string",
-                "enum": ["5", "10"],
+                "enum": ["3", "4", "5", "6", "7", "8", "9", "10"],
                 "default": "5",
-                "description": "Duration in seconds",
+                "description": "Duration in seconds. Classic v3/v2.1 models typically only accept 5 or 10; o1 accepts any value 3-10.",
             },
             "aspect_ratio": {
                 "type": "string",
@@ -84,6 +88,27 @@ class KlingVideo(BaseTool):
                 "default": "16:9",
             },
             "image_url": {"type": "string", "description": "Reference image URL for image_to_video"},
+            "image_urls": {
+                "type": "array",
+                "items": {"type": "string"},
+                "description": "operation='reference_to_video' (o1) only: loose style/start-frame reference images, addressed as @Image1, @Image2... in the prompt.",
+            },
+            "elements": {
+                "type": "array",
+                "items": {
+                    "type": "object",
+                    "required": ["frontal_image_url"],
+                    "properties": {
+                        "frontal_image_url": {"type": "string"},
+                        "reference_image_urls": {
+                            "type": "array",
+                            "items": {"type": "string"},
+                            "maxItems": 3,
+                        },
+                    },
+                },
+                "description": "operation='reference_to_video' (o1) only: tracked characters/objects with stable identity, addressed as @Element1, @Element2... in the prompt, in upload order for this call. Combined with image_urls, max 7 total reference inputs per call.",
+            },
             "output_path": {"type": "string"},
         },
     }
@@ -107,6 +132,8 @@ class KlingVideo(BaseTool):
     def estimate_cost(self, inputs: dict[str, Any]) -> float:
         variant = inputs.get("model_variant", "v3/standard")
         duration = int(inputs.get("duration", "5"))
+        if variant == "o1":
+            return round(0.112 * duration, 4)
         if "master" in variant:
             return 0.30 * (duration / 5)
         if "pro" in variant:
@@ -140,6 +167,44 @@ class KlingVideo(BaseTool):
             payload["aspect_ratio"] = inputs["aspect_ratio"]
         if operation == "image_to_video" and inputs.get("image_url"):
             payload["image_url"] = inputs["image_url"]
+        if operation == "reference_to_video":
+            if variant != "o1":
+                return ToolResult(
+                    success=False,
+                    error="operation='reference_to_video' requires model_variant='o1'.",
+                )
+            elements = inputs.get("elements") or []
+            image_urls = inputs.get("image_urls") or []
+            total_refs = len(image_urls) + sum(
+                1 + len(el.get("reference_image_urls") or []) for el in elements
+            )
+            if total_refs > 7:
+                return ToolResult(
+                    success=False,
+                    error=(
+                        f"kling-video/o1/reference-to-video accepts at most 7 combined "
+                        f"reference inputs (elements + their reference_image_urls + "
+                        f"image_urls); got {total_refs}."
+                    ),
+                )
+            if not elements and not image_urls:
+                return ToolResult(
+                    success=False,
+                    error="operation='reference_to_video' requires at least one of 'elements' or 'image_urls'.",
+                )
+            if elements:
+                # fal.ai defaults a missing reference_image_urls to [] and then rejects
+                # it (elementReferList must be size 1-3) — backfill with the frontal
+                # image so a single-photo element is still valid.
+                normalized_elements = []
+                for el in elements:
+                    el = dict(el)
+                    refs = el.get("reference_image_urls") or [el["frontal_image_url"]]
+                    el["reference_image_urls"] = refs[:3]
+                    normalized_elements.append(el)
+                payload["elements"] = normalized_elements
+            if image_urls:
+                payload["image_urls"] = image_urls
 
         headers = {
             "Authorization": f"Key {api_key}",
