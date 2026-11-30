@@ -10,10 +10,10 @@ Sincronizar el fork con upstream (`calesthio/OpenMontage`) y actualizar componen
   - `fal_elevenlabs_tts.py`: lógica v4 de upstream + modelo/alias `eleven-v4-turbo` local.
   - Schema `pipeline_manifest`: versión upstream.
 - `remotion-composer`: añadidos `three`, `@remotion/three`, `@react-three/fiber@8`, `@types/three`. Todo Remotion subido a 4.0.548.
+- `sync-upstream` fusionada en `main` y subida al fork (`fork/main` = 91d8890).
 - `tsc` sin errores. Render de prueba OK: Video002, HeroTitle.
 
 ## Falta
-- Fusionar `sync-upstream` en `main` y hacer push al fork (pendiente de decisión del usuario).
 - `SocialClip` no renderiza con sus defaultProps: faltan `public/social-clips/01-hook.captions.json` y `source/final-cut.mp4` (no es por el merge).
 - Opcional: HyperFrames 0.8.27 → 0.10.2 (probar en un plano antes); paquetes Python (`google-genai` 3, `huggingface_hub` 2 pueden romper).
 
