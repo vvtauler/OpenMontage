@@ -16,10 +16,9 @@ Sincronizar el fork con upstream (`calesthio/OpenMontage`) y actualizar componen
 ## Hecho también
 - HyperFrames: los 5 planos del proyecto 004 (worktree Artilugio) en 0.10.2; check OK y render idéntico a 0.8.27. Textos <28 px corregidos en 3j, 3g3h, 5g y 6f. Son vídeos de prueba: el usuario corregirá lo demás sobre ellos.
 - `.venv` actualizado (2026-11-30): ~67 paquetes, incluidos google-genai 3 y huggingface_hub 2; `tenacity<9.2` por requisito de google-genai. Tests: 2916 OK / 5 fallos (todos showcase_card: el ffmpeg 7.0.2 estático de ~/.local/bin no trae `drawtext`).
-- Arreglados (SIN commitear): `silence_cutter` speed_up en una pasada (filter_complex + fps de origen); `test_bmts_lite` usa sys.executable; `test_kling_o3` admite reference_to_video/o1 en el adaptador legacy del fork.
+- Arreglados y subidos (0a6a983): `silence_cutter` speed_up en una pasada (filter_complex + fps de origen); `test_bmts_lite` usa sys.executable; `test_kling_o3` admite reference_to_video/o1 en el adaptador legacy del fork.
 
 ## Falta
-- Commitear y subir esos 3 arreglos (pendiente de OK del usuario).
 - Instalar un ffmpeg con `drawtext` y volver a pasar tests.
 - `SocialClip` no renderiza con sus defaultProps: faltan `public/social-clips/01-hook.captions.json` y `source/final-cut.mp4` (no es por el merge).
 
