@@ -262,7 +262,12 @@ def test_pro_route_and_invalid_duration_are_checked_before_submission():
 def test_legacy_adapter_is_not_replaced():
     assert KlingVideo.name == "kling_video"
     assert KlingVideo.input_schema["properties"]["model_variant"]["default"] == "v3/standard"
-    assert "reference_to_video" not in KlingVideo.input_schema["properties"]["operation"]["enum"]
+    # Fork: the legacy adapter keeps its text/image operations and also offers
+    # Kling O1 reference_to_video (model_variant="o1"); O3 lives in its own tool.
+    operations = KlingVideo.input_schema["properties"]["operation"]["enum"]
+    assert {"text_to_video", "image_to_video"} <= set(operations)
+    assert KlingVideo.input_schema["properties"]["operation"]["default"] == "text_to_video"
+    assert "o1" in KlingVideo.input_schema["properties"]["model_variant"]["enum"]
 
 
 def test_submit_once_checkpoint_and_resume_without_duplicate_charge(monkeypatch, tmp_path):

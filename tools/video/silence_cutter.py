@@ -265,6 +265,21 @@ class SilenceCutter(BaseTool):
         except Exception:
             return 0.0
 
+    def _get_frame_rate(self, input_path: Path) -> str | None:
+        """Source video frame rate as an FFmpeg rational (e.g. "30000/1001")."""
+        cmd = [
+            "ffprobe", "-v", "quiet", "-select_streams", "v:0",
+            "-show_entries", "stream=r_frame_rate",
+            "-of", "json", str(input_path),
+        ]
+        try:
+            result = self.run_command(cmd)
+            rate = json.loads(result.stdout)["streams"][0]["r_frame_rate"]
+            num, den = (int(x) for x in rate.split("/"))
+            return rate if num > 0 and den > 0 else None
+        except Exception:
+            return None
+
     def _compute_speech_segments(
         self, silences: list[dict], total_duration: float, padding: float
     ) -> list[dict]:
@@ -374,9 +389,11 @@ class SilenceCutter(BaseTool):
         This is less jarring than jump cuts — the viewer sees a brief
         fast-forward during pauses.
         """
-        temp_dir = output_path.parent / ".silence_speed_tmp"
-        temp_dir.mkdir(parents=True, exist_ok=True)
-
+        # Single-pass render: every segment is trimmed, retimed and joined
+        # inside one filter graph. Encoding segments separately and joining
+        # them with the concat demuxer let each AAC segment's priming/padding
+        # push the next segment's video later, so held frames accumulated at
+        # every boundary (e.g. +80 ms of silence at 1.5x).
         try:
             # Build a timeline of segments: speech at 1x, silence at Nx
             all_segments = []
@@ -394,81 +411,47 @@ class SilenceCutter(BaseTool):
                     "start": cursor, "end": total_duration, "speed": speed_factor
                 })
 
-            # Process each segment
-            seg_files = []
-            for i, seg in enumerate(all_segments):
-                seg_path = temp_dir / f"seg_{i:04d}.mp4"
-                duration = seg["end"] - seg["start"]
-                if duration < 0.05:
-                    continue
-
-                if seg["speed"] == 1.0:
-                    # Normal speed
-                    cmd = [
-                        "ffmpeg", "-y",
-                        "-i", str(input_path),
-                        "-ss", f"{seg['start']:.3f}",
-                        "-to", f"{seg['end']:.3f}",
-                        "-c:v", codec, "-crf", str(crf), "-preset", "fast",
-                        "-c:a", "aac", "-b:a", "192k",
-                        str(seg_path),
-                    ]
-                else:
-                    # Speed up
-                    pts = 1.0 / seg["speed"]
-                    atempo_chain = self._build_atempo_chain(seg["speed"])
-                    cmd = [
-                        "ffmpeg", "-y",
-                        "-i", str(input_path),
-                        "-filter:v", (
-                            f"trim=start={seg['start']:.6f}:end={seg['end']:.6f},"
-                            f"setpts={pts:.8f}*(PTS-STARTPTS)"
-                        ),
-                        "-filter:a", (
-                            f"atrim=start={seg['start']:.6f}:end={seg['end']:.6f},"
-                            f"asetpts=PTS-STARTPTS,{atempo_chain}"
-                        ),
-                        "-c:v", codec, "-crf", str(crf), "-preset", "fast",
-                        "-c:a", "aac", "-b:a", "192k",
-                        str(seg_path),
-                    ]
-
-                self.run_command(cmd, timeout=120)
-                if seg_path.exists() and seg_path.stat().st_size > 0:
-                    seg_files.append(seg_path)
-
-            if not seg_files:
+            segments = [s for s in all_segments if s["end"] - s["start"] >= 0.05]
+            if not segments:
                 return ToolResult(success=False, error="No segments rendered")
 
-            # Concat
-            list_path = temp_dir / "concat_list.txt"
-            with open(list_path, "w", encoding="utf-8") as f:
-                for sf in seg_files:
-                    safe_path = str(sf.resolve()).replace("\\", "/").replace("'", "'\\''")
-                    f.write(f"file '{safe_path}'\n")
+            parts = []
+            labels = []
+            for i, seg in enumerate(segments):
+                trim = f"start={seg['start']:.6f}:end={seg['end']:.6f}"
+                if seg["speed"] == 1.0:
+                    vpts = "PTS-STARTPTS"
+                    atempo = ""
+                else:
+                    vpts = f"{1.0 / seg['speed']:.8f}*(PTS-STARTPTS)"
+                    atempo = "," + self._build_atempo_chain(seg["speed"])
+                parts.append(f"[0:v]trim={trim},setpts={vpts}[v{i}]")
+                parts.append(f"[0:a]atrim={trim},asetpts=PTS-STARTPTS{atempo}[a{i}]")
+                labels.append(f"[v{i}][a{i}]")
+            parts.append(
+                f"{''.join(labels)}concat=n={len(segments)}:v=1:a=1[vout][aout]"
+            )
+
+            # Retimed segments have no single input frame rate, so the
+            # encoder would fall back to 25 fps; keep the source rate.
+            rate = self._get_frame_rate(input_path)
+            rate_args = ["-r", rate, "-fps_mode", "cfr"] if rate else []
 
             cmd = [
                 "ffmpeg", "-y",
-                "-f", "concat", "-safe", "0",
-                "-i", str(list_path),
-                "-c", "copy",
+                "-i", str(input_path),
+                "-filter_complex", ";".join(parts),
+                "-map", "[vout]", "-map", "[aout]",
+                *rate_args,
+                "-c:v", codec, "-crf", str(crf), "-preset", "fast",
+                "-c:a", "aac", "-b:a", "192k",
                 str(output_path),
             ]
-            self.run_command(cmd, timeout=120)
+            self.run_command(cmd, timeout=600)
 
             return ToolResult(success=True)
         except Exception as e:
             return ToolResult(success=False, error=f"Speed-up render failed: {e}")
-        finally:
-            for f in temp_dir.glob("*"):
-                try:
-                    f.unlink()
-                except OSError:
-                    pass
-            try:
-                temp_dir.rmdir()
-            except OSError:
-                pass
 
     @staticmethod
     def _build_atempo_chain(factor: float) -> str:
